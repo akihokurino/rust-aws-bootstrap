@@ -8,3 +8,9 @@ docker-cli = "29.4.0"
 docker-compose = "5.1.2"
 "cargo:sea-orm-cli" = "2.0.1"
 rust = { version = "1.100.0", profile = "minimal", components = ["rustfmt", "clippy"] }
+
+[tasks.test]
+run = "make test"
+
+[tasks."test:integration"]
+run = "make test-integration"

@@ -43,3 +43,6 @@ pub fn debug_user_id<T: From<String>>(req: &HttpRequest, local_development: bool
 
     Err(Unauthorized.into())
 }
+
+#[cfg(test)]
+mod tests;

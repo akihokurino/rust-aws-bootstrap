@@ -397,6 +397,7 @@ dependencies = [
  "email_address",
  "http 1.5.0",
  "jsonwebtoken",
+ "migration",
  "once_cell",
  "rand 0.10.2",
  "reqwest",

@@ -140,3 +140,13 @@ login-admin-user:
 .PHONY: login-sso
 login-sso:
 	aws sso login --sso-session $(AWS_SSO_SESSION)
+
+
+.PHONY: test
+test:
+	cargo test --workspace --locked
+
+
+.PHONY: test-integration
+test-integration:
+	bash scripts/test-integration.sh

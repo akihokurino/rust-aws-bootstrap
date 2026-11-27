@@ -71,3 +71,12 @@ echo -n "username:personal_access_token" | base64
   }
 }
 ```
+
+## Tests
+
+```sh
+mise run test
+mise run test:integration
+```
+
+The first command runs the workspace tests without cloud credentials or Docker. The integration suite starts a disposable PostgreSQL container and applies the workspace migrations, then runs the GraphQL HTTP tests against it. The container is stopped on exit.

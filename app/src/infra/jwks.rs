@@ -131,3 +131,9 @@ pub struct Jwk {
 struct KeyResponse {
     keys: Vec<Jwk>,
 }
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+pub(crate) use tests::seed_cached_key;

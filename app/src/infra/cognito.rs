@@ -220,3 +220,10 @@ impl UserAuth for Adapter {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "auth_contract.rs"]
+mod tests;
+
+#[cfg(test)]
+mod auth_fixture;

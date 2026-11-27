@@ -3,6 +3,13 @@ name = "api"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+integration-tests = ["app/integration-tests"]
+
+[[test]]
+name = "graphql"
+required-features = ["integration-tests"]
+
 [dependencies]
 app = { path = "../app" }
 tokio = { version = "1.53", features = ["full"] }

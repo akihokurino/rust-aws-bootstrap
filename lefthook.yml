@@ -8,6 +8,8 @@ pre-commit:
       stage_fixed: true
     - name: build
       run: mise exec -- cargo build --workspace --locked
+    - name: test
+      run: mise exec -- make test
     - name: clippy
       run: mise exec -- cargo clippy --workspace --all-targets --locked -- -D clippy::suspicious
     - name: ast-grep
