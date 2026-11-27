@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use async_graphql::async_trait::async_trait;
 use aws_sdk_cognitoidentityprovider::error::SdkError;
-use aws_sdk_cognitoidentityprovider::operation::admin_get_user::AdminGetUserError;
+use aws_sdk_cognitoidentityprovider::operation::admin_get_user::AdminGetUserOutput;
 use aws_sdk_cognitoidentityprovider::types::AttributeType;
 use jsonwebtoken::{DecodingKey, Validation};
 
 use crate::AppResult;
-use crate::adapter::AdminAuth;
-use crate::domain::admin_user;
+use crate::adapter::{AdminAuth, UserAuth, UserPrincipal};
 use crate::domain::types::email::Email;
+use crate::domain::{admin_user, user};
 use crate::errors::Kind::*;
 use crate::infra::jwks::Jwks;
 
@@ -45,11 +45,8 @@ impl Adapter {
             issuer,
         }
     }
-}
 
-#[async_trait]
-impl AdminAuth for Adapter {
-    async fn verify(&self, token: &str) -> AppResult<admin_user::User> {
+    async fn verify_id_token(&self, token: &str) -> AppResult<types::Claims> {
         let client_id = self
             .client_id
             .as_deref()
@@ -79,6 +76,29 @@ impl AdminAuth for Adapter {
             return Err(Unauthorized.default());
         }
 
+        Ok(claims)
+    }
+
+    async fn get_user(&self, username: &str) -> AppResult<AdminGetUserOutput> {
+        self.client
+            .admin_get_user()
+            .user_pool_id(&self.user_pool_id)
+            .username(username)
+            .send()
+            .await
+            .map_err(|e| match &e {
+                SdkError::ServiceError(v) if v.err().is_user_not_found_exception() => {
+                    NotFound.default()
+                }
+                _ => Internal.from_src(e),
+            })
+    }
+}
+
+#[async_trait]
+impl AdminAuth for Adapter {
+    async fn verify(&self, token: &str) -> AppResult<admin_user::User> {
+        let claims = self.verify_id_token(token).await?;
         let username = claims
             .username()
             .ok_or_else(|| BadRequest.with("username missing"))?;
@@ -93,19 +113,7 @@ impl AdminAuth for Adapter {
     }
 
     async fn get(&self, id: &admin_user::Id) -> AppResult<admin_user::User> {
-        let response = self
-            .client
-            .admin_get_user()
-            .user_pool_id(self.user_pool_id.clone())
-            .username(id.as_str().to_string())
-            .send()
-            .await
-            .map_err(|e: SdkError<AdminGetUserError>| match &e {
-                SdkError::ServiceError(v) if v.err().is_user_not_found_exception() => {
-                    NotFound.default()
-                }
-                _ => Internal.from_src(e),
-            })?;
+        let response = self.get_user(id.as_str()).await?;
 
         let username = response.username().to_string();
         let attrs = response.user_attributes.unwrap_or_default();
@@ -151,6 +159,64 @@ impl AdminAuth for Adapter {
             .send()
             .await
             .map_err(Internal.from_srcf())?;
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl UserAuth for Adapter {
+    async fn verify(&self, token: &str) -> AppResult<user::Id> {
+        let claims = self.verify_id_token(token).await?;
+        let sub = claims
+            .get_str_val("sub")
+            .filter(|sub| !sub.is_empty())
+            .ok_or_else(|| Unauthorized.default())?;
+        let now = jsonwebtoken::get_current_timestamp();
+        for claim in ["iat", "auth_time"] {
+            let timestamp = claims
+                .get(claim)
+                .and_then(serde_json::Value::as_u64)
+                .ok_or_else(|| Unauthorized.default())?;
+            if timestamp > now {
+                return Err(Unauthorized.default());
+            }
+        }
+
+        Ok(sub.into())
+    }
+
+    async fn get(&self, id: &user::Id) -> AppResult<UserPrincipal> {
+        let response = self.get_user(id.as_str()).await?;
+        let attrs = response.user_attributes();
+        let get_attr = |name| {
+            attrs
+                .iter()
+                .find(|attr| attr.name() == name)
+                .and_then(AttributeType::value)
+                .map(str::to_owned)
+        };
+        let uid = get_attr("sub").ok_or_else(|| Internal.with("sub missing"))?;
+
+        Ok(UserPrincipal {
+            uid: Some(uid),
+            email: get_attr("email"),
+            ..Default::default()
+        })
+    }
+
+    async fn delete(&self, id: &user::Id) -> AppResult<()> {
+        self.client
+            .admin_delete_user()
+            .user_pool_id(&self.user_pool_id)
+            .username(id.as_str())
+            .send()
+            .await
+            .map_err(|e| match &e {
+                SdkError::ServiceError(v) if v.err().is_user_not_found_exception() => {
+                    NotFound.default()
+                }
+                _ => Internal.from_src(e),
+            })?;
         Ok(())
     }
 }

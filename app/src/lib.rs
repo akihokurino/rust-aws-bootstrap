@@ -8,12 +8,8 @@ use crate::domain::user::UserRepository;
 use crate::errors::AppError;
 use crate::errors::Kind::Internal;
 use crate::infra::sentry as sentry_adapter;
-use crate::infra::{cloudfront, cognito, firebase, ssm};
+use crate::infra::{cloudfront, cognito, ssm};
 use aws_config::BehaviorVersion;
-use google_identitytoolkit3::IdentityToolkit;
-use google_identitytoolkit3::yup_oauth2::ServiceAccountAuthenticator;
-use google_identitytoolkit3::yup_oauth2::client::CustomHyperClientBuilder;
-use google_identitytoolkit3::{hyper_rustls, hyper_util};
 use infra::rdb::{repository, session_manager};
 use infra::{lambda, s3, sns, sqs};
 #[allow(unused)]
@@ -98,8 +94,30 @@ pub async fn app() -> AppResult<&'static App> {
         env::Env::is_local(),
     ));
     adapter::set_global_error_notifier(error_notifier.clone());
+    let cognito_client = aws_sdk_cognitoidentityprovider::Client::new(&aws_config);
+    let user_auth: Option<Arc<dyn UserAuth>> = match (
+        envs.cognito_user_pool_id.clone(),
+        envs.cognito_user_client_id.clone(),
+    ) {
+        (Some(pool_id), Some(client_id)) => {
+            if pool_id == envs.cognito_admin_user_pool_id {
+                return Err(Internal.with("user and admin Cognito pools must be different"));
+            }
+            Some(Arc::new(cognito::Adapter::new(
+                cognito_client.clone(),
+                pool_id,
+                Some(client_id),
+            )))
+        }
+        (None, None) => None,
+        _ => {
+            return Err(
+                Internal.with("both COGNITO_USER_POOL_ID and COGNITO_USER_CLIENT_ID must be set")
+            );
+        }
+    };
     let admin_auth: Arc<dyn AdminAuth> = Arc::new(cognito::Adapter::new(
-        aws_sdk_cognitoidentityprovider::Client::new(&aws_config),
+        cognito_client,
         envs.cognito_admin_user_pool_id.clone(),
         envs.cognito_admin_client_id.clone(),
     ));
@@ -117,54 +135,6 @@ pub async fn app() -> AppResult<&'static App> {
     let order_repository: Arc<dyn OrderRepository> = Arc::new(repository::order::Repository::new());
     let order_detail_repository: Arc<dyn OrderDetailRepository> =
         Arc::new(repository::order_detail::Repository::new());
-
-    let user_auth: Option<Arc<dyn UserAuth>> = match (
-        envs.google_project_id.clone(),
-        envs.google_application_credentials.clone(),
-    ) {
-        (Some(project_id), Some(cred)) => {
-            let google_account = ServiceAccountAuthenticator::with_client(
-                cred,
-                CustomHyperClientBuilder::from(
-                    hyper_util::client::legacy::Client::builder(
-                        hyper_util::rt::TokioExecutor::new(),
-                    )
-                    .build(
-                        hyper_rustls::HttpsConnectorBuilder::new()
-                            .with_native_roots()
-                            .unwrap()
-                            .https_or_http()
-                            .enable_http1()
-                            .enable_http2()
-                            .build(),
-                    ),
-                ),
-            )
-            .build()
-            .await
-            .unwrap();
-
-            let google_http_conn =
-                hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
-                    .build(
-                        hyper_rustls::HttpsConnectorBuilder::new()
-                            .with_native_roots()
-                            .unwrap()
-                            .https_or_http()
-                            .enable_http1()
-                            .enable_http2()
-                            .build(),
-                    );
-
-            let firebase_auth = firebase::auth::Adapter::new(
-                project_id,
-                IdentityToolkit::new(google_http_conn.clone(), google_account.clone()),
-            );
-
-            Some(Arc::new(firebase_auth))
-        }
-        _ => None,
-    };
 
     let image_cdn: Option<Arc<dyn ImageCdn>> =
         if let (Some(domain), Some(key_pair_id), Some(private_key)) = (

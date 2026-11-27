@@ -24,7 +24,8 @@ mise exec -- make run-local-api
 ## API configuration
 
 - Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted browser origins. An empty list disables cross-origin access.
-- Use a Firebase ID token for the user API and a Cognito ID token for the admin API. The admin API requires `COGNITO_ADMIN_CLIENT_ID`. SAM imports it from the Cognito stack, so update that stack before updating an existing SAM deployment.
+- Use a Cognito ID token from the corresponding user pool for each API. Set `COGNITO_USER_POOL_ID` and `COGNITO_USER_CLIENT_ID` for the user API and `COGNITO_ADMIN_USER_POOL_ID` and `COGNITO_ADMIN_CLIENT_ID` for the admin API. Update the Cognito stack before updating an existing SAM deployment so SAM can import both sets of IDs.
+- Users can sign up with email and password, verify their email address, and sign in with SRP. The user API uses the token's `sub` as the application user ID.
 - Playground, introspection, and the demo task mutations are available in local debug builds with `IS_LOCAL=true`. The `x-debug-user-id` header also requires a loopback connection and a local host name. An `Authorization` header takes precedence.
 - The GraphQL endpoints accept JSON POST requests up to 256 KiB. Outside local development, both schemas cap query depth at 12 and complexity at 200. Local debug builds allow depth 16 and complexity 500 for Playground introspection.
 

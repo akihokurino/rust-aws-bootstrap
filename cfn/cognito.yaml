@@ -1,6 +1,38 @@
 AWSTemplateFormatVersion: 2010-09-09
 
 Resources:
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: user
+      UsernameAttributes:
+        - email
+      UsernameConfiguration:
+        CaseSensitive: false
+      AutoVerifiedAttributes:
+        - email
+      UserAttributeUpdateSettings:
+        AttributesRequireVerificationBeforeUpdate:
+          - email
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Priority: 1
+            Name: verified_email
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: app
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+
   AdminUserPool:
     Type: AWS::Cognito::UserPool
     Properties:
@@ -90,6 +122,16 @@ Resources:
                 Resource: "*"
 
 Outputs:
+  CognitoUserPoolId:
+    Description: 'Cognito User Pool Id'
+    Value: !Ref UserPool
+    Export:
+      Name: !Sub '${AWS::StackName}-CognitoUserPoolId'
+  CognitoUserClientId:
+    Description: 'Cognito User App Client Id'
+    Value: !Ref UserPoolClient
+    Export:
+      Name: !Sub '${AWS::StackName}-CognitoUserClientId'
   CognitoAdminUserPoolId:
     Description: 'Cognito Admin User Pool Id'
     Value: !Ref AdminUserPool

@@ -1,4 +1,3 @@
-use google_identitytoolkit3::yup_oauth2 as oauth2;
 use std::str::FromStr;
 
 fn must_env(k: &str) -> String {
@@ -17,12 +16,10 @@ pub struct Env {
     pub sns_async_task_topic_arn: String,
     pub sqs_async_task_queue_url: String,
     pub sync_task_lambda_arn: String,
+    pub cognito_user_pool_id: Option<String>,
+    pub cognito_user_client_id: Option<String>,
     pub cognito_admin_user_pool_id: String,
     pub cognito_admin_client_id: Option<String>,
-
-    // Google Cloud関連を使う場合は必須
-    pub google_project_id: Option<String>,
-    pub google_application_credentials: Option<oauth2::ServiceAccountKey>,
 
     // ImageOptimizerを使う場合は必須
     pub cloudfront_domain: Option<String>,
@@ -40,15 +37,6 @@ impl Env {
                 }
             }
         }
-
-        let google_service_account =
-            if let Some(cred) = std::env::var("GOOGLE_APPLICATION_CREDENTIALS_BODY").ok() {
-                let parsed: Option<oauth2::ServiceAccountKey> =
-                    serde_json::from_str(cred.as_str()).ok();
-                parsed
-            } else {
-                None
-            };
 
         Env {
             env: must_env("ENV"),
@@ -69,14 +57,16 @@ impl Env {
             sns_async_task_topic_arn: must_env("SNS_ASYNC_TASK_TOPIC_ARN"),
             sqs_async_task_queue_url: must_env("SQS_ASYNC_TASK_QUEUE_URL"),
             sync_task_lambda_arn: std::env::var("SYNC_TASK_LAMBDA_ARN").unwrap_or("".to_string()), // TODO: input target lambda arn
+            cognito_user_pool_id: std::env::var("COGNITO_USER_POOL_ID")
+                .ok()
+                .filter(|id| !id.is_empty()),
+            cognito_user_client_id: std::env::var("COGNITO_USER_CLIENT_ID")
+                .ok()
+                .filter(|id| !id.is_empty()),
             cognito_admin_user_pool_id: must_env("COGNITO_ADMIN_USER_POOL_ID"),
             cognito_admin_client_id: std::env::var("COGNITO_ADMIN_CLIENT_ID")
                 .ok()
                 .filter(|id| !id.is_empty()),
-
-            // Google Cloud関連を使う場合は必須
-            google_project_id: std::env::var("GOOGLE_PROJECT_ID").ok(),
-            google_application_credentials: google_service_account,
 
             // ImageOptimizerを使う場合は必須
             cloudfront_domain: std::env::var("CLOUDFRONT_DOMAIN").ok(),

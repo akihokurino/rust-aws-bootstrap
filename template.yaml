@@ -58,6 +58,10 @@ Globals:
           Fn::ImportValue: !Sub '${SNSStackName}-AsyncTaskTopicArn'
         SQS_ASYNC_TASK_QUEUE_URL:
           Fn::ImportValue: !Sub '${SQSStackName}-AsyncTaskQueueUrl'
+        COGNITO_USER_POOL_ID:
+          Fn::ImportValue: !Sub '${CognitoStackName}-CognitoUserPoolId'
+        COGNITO_USER_CLIENT_ID:
+          Fn::ImportValue: !Sub '${CognitoStackName}-CognitoUserClientId'
         COGNITO_ADMIN_USER_POOL_ID:
           Fn::ImportValue: !Sub '${CognitoStackName}-CognitoAdminUserPoolId'
         CLOUDFRONT_DOMAIN:
