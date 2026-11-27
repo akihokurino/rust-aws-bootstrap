@@ -70,6 +70,10 @@ Resources:
       CodeUri: dist/api/
       Handler: bootstrap.is.real.handler
       Runtime: provided.al2
+      Environment:
+        Variables:
+          COGNITO_ADMIN_CLIENT_ID:
+            Fn::ImportValue: !Sub '${CognitoStackName}-CognitoAdminClientId'
       Events:
         ProxyApiRoot:
           Type: Api

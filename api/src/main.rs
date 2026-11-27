@@ -3,10 +3,14 @@ mod playground;
 
 use crate::playground::my_playground_source;
 use actix_cors::Cors;
+use actix_web::http::header;
 use actix_web::web::Data;
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, guard, web};
+use async_graphql::Request;
 use async_graphql::http::GraphQLPlaygroundConfig;
-use async_graphql_actix_web::{GraphQLRequest, GraphQLResponse};
+use async_graphql_actix_web::GraphQLResponse;
+
+const MAX_GRAPHQL_BODY_SIZE: usize = 256 * 1024;
 
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
@@ -23,17 +27,21 @@ async fn main() -> std::io::Result<()> {
     let user_api_handler = graphql::service::HttpHandler::new(app.clone()).await;
     let admin_api_handler = graphql::admin::HttpHandler::new(app.clone()).await;
     let port = app.env.port.clone();
+    let local_development = app.env.is_local_development();
+    let cors_allowed_origins = app.env.cors_allowed_origins.clone();
 
     let app_factory = move || {
+        let mut cors = Cors::default()
+            .allowed_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+            .allowed_methods(["POST"])
+            .max_age(3600);
+        for origin in &cors_allowed_origins {
+            cors = cors.allowed_origin(origin);
+        }
+
         let mut app = App::new()
-            .wrap(
-                Cors::default()
-                    .allow_any_origin()
-                    .allow_any_header()
-                    .allowed_methods(["GET", "POST"])
-                    .max_age(3600)
-                    .supports_credentials(),
-            )
+            .wrap(cors)
+            .app_data(web::JsonConfig::default().limit(MAX_GRAPHQL_BODY_SIZE))
             .app_data(Data::new(user_api_handler.clone()))
             .app_data(Data::new(admin_api_handler.clone()))
             .service(
@@ -47,16 +55,14 @@ async fn main() -> std::io::Result<()> {
                     .to(admin_api_graphql_route),
             );
 
-        let playground_paths = vec!["/api", "/api/admin"];
-        for path in playground_paths {
-            app = app.service(
-                web::resource(format!("{}/playground", path))
-                    .guard(guard::Get())
-                    .to(move || async {
-                        let path = path.to_string();
-                        handle_playground(format!("{}/graphql", path).as_str())
-                    }),
-            );
+        if local_development {
+            for path in ["/api", "/api/admin"] {
+                app = app.service(
+                    web::resource(format!("{}/playground", path))
+                        .guard(guard::Get())
+                        .to(move || async move { handle_playground(&format!("{}/graphql", path)) }),
+                );
+            }
         }
 
         app
@@ -79,17 +85,17 @@ async fn main() -> std::io::Result<()> {
 async fn user_api_graphql_route(
     handler: Data<graphql::service::HttpHandler>,
     http_req: HttpRequest,
-    gql_req: GraphQLRequest,
+    gql_req: web::Json<Request>,
 ) -> GraphQLResponse {
-    handler.handle(http_req, gql_req).await
+    handler.handle(http_req, gql_req.into_inner()).await
 }
 
 async fn admin_api_graphql_route(
     handler: Data<graphql::admin::HttpHandler>,
     http_req: HttpRequest,
-    gql_req: GraphQLRequest,
+    gql_req: web::Json<Request>,
 ) -> GraphQLResponse {
-    handler.handle(http_req, gql_req).await
+    handler.handle(http_req, gql_req.into_inner()).await
 }
 
 fn handle_playground(path: &str) -> actix_web::Result<HttpResponse> {

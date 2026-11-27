@@ -5,7 +5,7 @@ ifeq ($(USE_DOCKER), 1)
 	ifeq ($(USE_DOCKER_CACHE), 1)
 		DOCKER_CACHE_PARAMS := -v "$(shell pwd)/.docker/cache/cargo/registry:/root/.cargo/registry"
 	endif
-	DOCKER_CMD_BASE := docker run --rm -v "$(shell pwd):/volume" $(DOCKER_CACHE_PARAMS) $(DOCKER_EXTRA_PARAMS) clux/muslrust:1.97.1-stable
+	DOCKER_CMD_BASE := docker run --rm -v "$(shell pwd):/volume" $(DOCKER_CACHE_PARAMS) $(DOCKER_EXTRA_PARAMS) clux/muslrust:1.100.0-stable
 endif
 
 BIN_OUTPUT_DIR := target/x86_64-unknown-linux-musl/release
@@ -62,11 +62,11 @@ run-local-api:
 
 .PHONY: run-local-db
 run-local-db:
-	docker-compose up db
+	docker compose up db
 
 .PHONY: reset-local-db
 reset-local-db:
-	docker-compose down -v && docker-compose up
+	docker compose down -v && docker compose up
 
 .PHONY: run-migration
 run-migration:

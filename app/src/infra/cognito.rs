@@ -1,7 +1,6 @@
 mod types;
 
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use async_graphql::async_trait::async_trait;
 use aws_sdk_cognitoidentityprovider::error::SdkError;
@@ -14,54 +13,59 @@ use crate::adapter::AdminAuth;
 use crate::domain::admin_user;
 use crate::domain::types::email::Email;
 use crate::errors::Kind::*;
+use crate::infra::jwks::Jwks;
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Adapter {
     client: aws_sdk_cognitoidentityprovider::Client,
-    jwks: Arc<RwLock<HashMap<String, types::Jwk>>>,
+    jwks: Arc<Jwks>,
     user_pool_id: String,
+    client_id: Option<String>,
+    issuer: String,
 }
 
 impl Adapter {
-    pub fn new(client: aws_sdk_cognitoidentityprovider::Client, user_pool_id: String) -> Self {
+    pub fn new(
+        client: aws_sdk_cognitoidentityprovider::Client,
+        user_pool_id: String,
+        client_id: Option<String>,
+    ) -> Self {
+        let region = user_pool_id
+            .split_once('_')
+            .map_or("", |(region, _)| region);
+        let issuer = format!(
+            "https://cognito-idp.{}.amazonaws.com/{}",
+            region, user_pool_id
+        );
         Self {
             client,
-            jwks: Arc::new(Default::default()),
+            jwks: Arc::new(Jwks::new(format!("{}/.well-known/jwks.json", issuer))),
             user_pool_id,
+            client_id,
+            issuer,
         }
-    }
-
-    async fn refresh_jwks(&self) -> AppResult<()> {
-        let jwks = fetch_jwks(self.user_pool_id.as_str()).await?;
-        *self.jwks.write().unwrap() = jwks;
-        Ok(())
     }
 }
 
 #[async_trait]
 impl AdminAuth for Adapter {
     async fn verify(&self, token: &str) -> AppResult<admin_user::User> {
+        let client_id = self
+            .client_id
+            .as_deref()
+            .ok_or_else(|| Unauthorized.default())?;
         let token_header = jsonwebtoken::decode_header(token).map_err(BadRequest.from_srcf())?;
 
         let kid = token_header
             .kid
             .ok_or_else(|| BadRequest.with("kid header missing"))?;
 
-        let jwk = self.jwks.read().unwrap().get(&kid).cloned();
-        let jwk = match jwk {
-            None => {
-                self.refresh_jwks().await?;
-                let jwk = self.jwks.read().unwrap().get(&kid).cloned();
-                match jwk {
-                    None => return Err(BadRequest.with("unknown kid")),
-                    Some(v) => v,
-                }
-            }
-            Some(v) => v,
-        };
+        let jwk = self.jwks.get(&kid).await?;
 
         let mut validation = Validation::new(jsonwebtoken::Algorithm::RS256);
-        validation.validate_aud = false;
+        validation.set_audience(&[client_id]);
+        validation.set_issuer(&[&self.issuer]);
+        validation.set_required_spec_claims(&["exp", "aud", "iss"]);
 
         let claims = jsonwebtoken::decode::<types::Claims>(
             token,
@@ -70,6 +74,10 @@ impl AdminAuth for Adapter {
         )
         .map_err(BadRequest.from_srcf())
         .map(|v| v.claims)?;
+
+        if claims.get_str_val("token_use").as_deref() != Some("id") {
+            return Err(Unauthorized.default());
+        }
 
         let username = claims
             .username()
@@ -145,20 +153,4 @@ impl AdminAuth for Adapter {
             .map_err(Internal.from_srcf())?;
         Ok(())
     }
-}
-
-async fn fetch_jwks(user_pool_id: &str) -> AppResult<HashMap<String, types::Jwk>> {
-    Ok(reqwest::get(format!(
-        "https://cognito-idp.ap-northeast-1.amazonaws.com/{}/.well-known/jwks.json",
-        user_pool_id
-    ))
-    .await
-    .map_err(Internal.from_srcf())?
-    .json::<types::KeyResponse>()
-    .await
-    .map_err(Internal.from_srcf())?
-    .keys
-    .into_iter()
-    .map(|k| (k.kid.clone(), k))
-    .collect())
 }

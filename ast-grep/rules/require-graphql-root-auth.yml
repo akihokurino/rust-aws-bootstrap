@@ -1,0 +1,53 @@
+id: require-graphql-root-auth
+language: Rust
+severity: error
+message: 'GraphQL root objects must use #[Object(guard = "require_authentication::<AuthorizedUserId>")].'
+files:
+  - 'api/src/graphql/{admin,service}/{query,mutation}.rs'
+  - 'api/src/graphql/{admin,service}/{query,mutation}/**/*.rs'
+utils:
+  health-check:
+    pattern: 'async fn health(&self) -> String { $$$BODY }'
+rule:
+  all:
+    - kind: attribute_item
+      has:
+        kind: attribute
+        has:
+          any:
+            - kind: identifier
+              regex: '^Object$'
+            - kind: scoped_identifier
+              has:
+                field: name
+                regex: '^Object$'
+    - not:
+        has:
+          kind: attribute
+          has:
+            field: arguments
+            pattern:
+              context: '#[Object($$$BEFORE guard = "require_authentication::<AuthorizedUserId>" $$$AFTER)]'
+              selector: token_tree
+    - not:
+        precedes:
+          stopBy:
+            not:
+              any:
+                - kind: attribute_item
+                - kind: line_comment
+                - kind: block_comment
+          pattern: 'impl PublicQuery { $$$ITEMS }'
+          has:
+            field: body
+            all:
+              - has:
+                  matches: health-check
+              - not:
+                  has:
+                    not:
+                      any:
+                        - matches: health-check
+                        - kind: line_comment
+                        - kind: block_comment
+                        - regex: '^[{}]$'

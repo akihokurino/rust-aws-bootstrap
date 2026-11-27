@@ -1,6 +1,7 @@
 pub mod cloudfront;
 pub mod cognito;
 pub mod firebase;
+mod jwks;
 pub mod lambda;
 pub mod log;
 pub mod rdb;

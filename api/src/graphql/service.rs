@@ -5,6 +5,7 @@ mod types;
 use crate::graphql::GraphResult;
 use crate::graphql::service::mutation::MutationRoot;
 use crate::graphql::service::query::QueryRoot;
+use crate::graphql::shared::auth;
 use crate::graphql::shared::schema::new_schema_builder;
 use actix_web::HttpRequest;
 use actix_web::http::header::HeaderValue;
@@ -13,9 +14,9 @@ use app::adapter::UserAuth;
 use app::domain;
 use app::errors::Kind::BadRequest;
 use app::errors::Kind::Unauthorized;
-use app::errors::{AppError, NotFoundToNone};
-use async_graphql::{Context, EmptySubscription};
-use async_graphql_actix_web::{GraphQLRequest, GraphQLResponse};
+use app::errors::NotFoundToNone;
+use async_graphql::{Context, EmptySubscription, Request};
+use async_graphql_actix_web::GraphQLResponse;
 use async_trait::async_trait;
 use std::sync::Arc;
 use tokio::sync::OnceCell;
@@ -31,14 +32,7 @@ trait AppContext {
 #[async_trait]
 impl<'a> AppContext for Context<'_> {
     fn verified_user_id(&self) -> GraphResult<AuthorizedUserId> {
-        match self.data::<AppResult<AuthorizedUserId>>()? {
-            Ok(v) => Ok(v.clone()),
-            Err(err) => Err(match err.kind {
-                _ => Unauthorized
-                    .with(format!("authorization error: {}", err))
-                    .into(),
-            }),
-        }
+        auth::verified_user_id(self)
     }
 
     async fn verified_user(&self) -> GraphResult<domain::user::User> {
@@ -69,6 +63,7 @@ pub type Schema = async_graphql::Schema<QueryRoot, MutationRoot, EmptySubscripti
 pub struct HttpHandler {
     schema: Schema,
     auth: Option<Arc<dyn UserAuth>>,
+    local_development: bool,
 }
 
 impl HttpHandler {
@@ -79,25 +74,18 @@ impl HttpHandler {
         HttpHandler {
             schema,
             auth: app.user_auth,
+            local_development: app.env.is_local_development(),
         }
     }
 
-    pub async fn handle(&self, http_req: HttpRequest, gql_req: GraphQLRequest) -> GraphQLResponse {
-        let mut gql_req = gql_req.into_inner();
-
-        let headers = http_req.headers();
-        gql_req = gql_req.data(match (headers.get("authorization"), self.auth.as_ref()) {
+    pub async fn handle(&self, http_req: HttpRequest, gql_req: Request) -> GraphQLResponse {
+        let user_id = match (http_req.headers().get("authorization"), self.auth.as_ref()) {
             (Some(hv), Some(auth)) => verify_token(auth.as_ref(), hv).await,
-            _ => Err(Unauthorized.into()),
-        });
+            (None, _) => auth::debug_user_id(&http_req, self.local_development),
+            (Some(_), None) => Err(Unauthorized.into()),
+        };
 
-        if let Some(hv) = headers.get("x-debug-user-id") {
-            if let Some(v) = hv.to_str().ok() {
-                gql_req = gql_req.data(Ok::<AuthorizedUserId, AppError>(v.to_string().into()));
-            }
-        }
-
-        gql_req = gql_req.data(AuthorizedUser::new());
+        let gql_req = gql_req.data(user_id).data(AuthorizedUser::new());
 
         self.schema.execute(gql_req).await.into()
     }

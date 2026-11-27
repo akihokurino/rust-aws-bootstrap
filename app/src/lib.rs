@@ -54,9 +54,7 @@ pub struct App {
 
 impl std::fmt::Debug for App {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("App")
-            .field("env", &self.env)
-            .finish_non_exhaustive()
+        f.debug_struct("App").finish_non_exhaustive()
     }
 }
 
@@ -103,6 +101,7 @@ pub async fn app() -> AppResult<&'static App> {
     let admin_auth: Arc<dyn AdminAuth> = Arc::new(cognito::Adapter::new(
         aws_sdk_cognitoidentityprovider::Client::new(&aws_config),
         envs.cognito_admin_user_pool_id.clone(),
+        envs.cognito_admin_client_id.clone(),
     ));
     let sns_task_queue: Arc<dyn TaskQueue> =
         Arc::new(sns::Adapter::new(aws_sdk_sns::Client::new(&aws_config)));
@@ -124,14 +123,8 @@ pub async fn app() -> AppResult<&'static App> {
         envs.google_application_credentials.clone(),
     ) {
         (Some(project_id), Some(cred)) => {
-            let credentials_json = serde_json::to_string(&cred).map_err(Internal.from_srcf())?;
-            std::fs::write("/tmp/gcp-key.json", credentials_json).map_err(Internal.from_srcf())?;
-            unsafe {
-                std::env::set_var("GOOGLE_APPLICATION_CREDENTIALS", "/tmp/gcp-key.json");
-            }
-
             let google_account = ServiceAccountAuthenticator::with_client(
-                cred.clone(),
+                cred,
                 CustomHyperClientBuilder::from(
                     hyper_util::client::legacy::Client::builder(
                         hyper_util::rt::TokioExecutor::new(),
@@ -166,8 +159,7 @@ pub async fn app() -> AppResult<&'static App> {
             let firebase_auth = firebase::auth::Adapter::new(
                 project_id,
                 IdentityToolkit::new(google_http_conn.clone(), google_account.clone()),
-            )
-            .await;
+            );
 
             Some(Arc::new(firebase_auth))
         }

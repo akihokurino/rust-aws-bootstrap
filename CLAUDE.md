@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Follow [AGENTS.md](AGENTS.md).
+
 ## Project Overview
 
 This is a Rust-based AWS serverless application template with the following architecture:
@@ -25,16 +27,16 @@ This is a Rust-based AWS serverless application template with the following arch
 make build
 
 # Run API server locally (requires SSM parameter setup)
-make run-api
+make run-local-api
 
 # Run local PostgreSQL database
-make run-db
+make run-local-db
 
 # Run database migrations
 make run-migration
 
 # Reset local database
-make reset-db
+make reset-local-db
 ```
 
 ### AWS Deployment
@@ -77,8 +79,8 @@ The `app` crate uses a resolver pattern with a singleton `Resolver` struct that 
 
 ### API Layer
 - **Framework**: Actix Web with GraphQL (async-graphql)
-- **CORS**: Configured to allow any origin for development
-- **Playground**: GraphQL playground available in development
+- **CORS**: Cross-origin browser requests require an explicit allowlist
+- **Playground**: GraphQL Playground is available in local debug builds
 
 ## Important Development Notes
 

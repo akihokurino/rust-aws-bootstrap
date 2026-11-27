@@ -1,12 +1,16 @@
 use crate::graphql::GraphResult;
 use crate::graphql::service::AppContext;
 use crate::graphql::service::AppResult;
+use crate::graphql::service::AuthorizedUserId;
 use crate::graphql::service::types::order::{Order, OrderPayload};
 use crate::graphql::service::types::user::{Me, MePayload};
+use crate::graphql::shared::auth::require_authentication;
 use crate::graphql::shared::types::{BoolPayload, Date};
 use app::domain;
+use app::domain::types::asset_key::AssetKey;
 use app::domain::user::Gender;
 use app::errors::Kind::BadRequest;
+use app::errors::Kind::Forbidden;
 use app::errors::Kind::Internal;
 use async_graphql::{Context, Enum, InputObject, MergedObject, Object, SimpleObject};
 use rand::RngExt;
@@ -16,7 +20,7 @@ pub struct MutationRoot(DefaultMutation);
 
 #[derive(Default)]
 pub struct DefaultMutation;
-#[Object]
+#[Object(guard = "require_authentication::<AuthorizedUserId>")]
 impl DefaultMutation {
     async fn pre_sign_upload(
         &self,
@@ -29,10 +33,11 @@ impl DefaultMutation {
         let file_id = base_62::encode(&rand::rng().random::<[u8; 16]>());
 
         let key = format!("{}/{}/{}", input.path.path_string(), uid.as_str(), file_id);
-        let url = app
-            .storage
-            .presign_for_upload(&key.clone().try_into().map_err(Internal.withf())?)
-            .await?;
+        let asset_key: AssetKey = key.clone().try_into().map_err(BadRequest.withf())?;
+        if !asset_key.is_owned_by(&uid) {
+            return Err(Forbidden.default().into());
+        }
+        let url = app.storage.presign_for_upload(&asset_key).await?;
         Ok(PreSignUploadPayload {
             file_id,
             key,
@@ -42,6 +47,9 @@ impl DefaultMutation {
 
     async fn call_async_task(&self, ctx: &Context<'_>) -> GraphResult<BoolPayload> {
         let app = ctx.data::<app::App>()?;
+        if !app.env.is_local_development() {
+            return Err(Forbidden.default().into());
+        }
         let payload = domain::types::task::AsyncTaskPayload {
             name: "My Async Task".to_string(),
         };
@@ -62,6 +70,9 @@ impl DefaultMutation {
 
     async fn call_sync_task(&self, ctx: &Context<'_>) -> GraphResult<BoolPayload> {
         let app = ctx.data::<app::App>()?;
+        if !app.env.is_local_development() {
+            return Err(Forbidden.default().into());
+        }
         let payload = domain::types::task::SyncTaskPayload {
             name: "My Sync Task".to_string(),
         };
@@ -188,6 +199,7 @@ struct UserUpdateInput {
 
 #[derive(InputObject)]
 struct OrderCreateInput {
+    #[graphql(validator(max_items = 100))]
     pub details: Vec<OrderDetailCreateInput>,
 }
 

@@ -1,5 +1,6 @@
 use crate::adapter::{UserAuth, UserPrincipal};
-use crate::errors::Kind::{BadRequest, Internal, NotFound};
+use crate::errors::Kind::{BadRequest, Internal, NotFound, Unauthorized};
+use crate::infra::jwks::Jwks;
 use crate::{AppResult, domain};
 use async_graphql::async_trait::async_trait;
 use google_identitytoolkit3::api::{
@@ -10,8 +11,7 @@ use google_identitytoolkit3::common::{Delegate, Response, Retry};
 use google_identitytoolkit3::{hyper_rustls, hyper_util};
 use jsonwebtoken::{DecodingKey, Validation};
 use serde::Deserialize;
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 use std::time::Duration;
 
 pub type IdentityToolkit = google_identitytoolkit3::IdentityToolkit<
@@ -21,26 +21,18 @@ pub type IdentityToolkit = google_identitytoolkit3::IdentityToolkit<
 #[derive(Clone)]
 pub struct Adapter {
     identity_toolkit: IdentityToolkit,
-    jwks: Arc<RwLock<HashMap<String, Jwk>>>,
+    jwks: Arc<Jwks>,
     project_id: String,
 }
 impl Adapter {
-    pub async fn new(project_id: String, identity_toolkit: IdentityToolkit) -> Self {
+    pub fn new(project_id: String, identity_toolkit: IdentityToolkit) -> Self {
         Self {
             identity_toolkit,
-            jwks: Arc::new(RwLock::new(
-                fetch_jwks()
-                    .await
-                    .expect("failed to init firebase auth adapter"),
+            jwks: Arc::new(Jwks::new(
+                "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com".to_string(),
             )),
             project_id,
         }
-    }
-
-    async fn refresh_jwks(&self) -> AppResult<()> {
-        let jwks = fetch_jwks().await?;
-        *self.jwks.write().unwrap() = jwks;
-        Ok(())
     }
 }
 
@@ -52,22 +44,15 @@ impl UserAuth for Adapter {
         let kid = token_header
             .kid
             .ok_or_else(|| BadRequest.with("kid header missing"))?;
-        let jwk = self.jwks.read().unwrap().get(&kid).cloned();
-
-        let jwk = match jwk {
-            None => {
-                self.refresh_jwks().await?;
-                let jwk = self.jwks.read().unwrap().get(&kid).cloned();
-                match jwk {
-                    None => return Err(BadRequest.with("unknown kid")),
-                    Some(v) => v,
-                }
-            }
-            Some(v) => v,
-        };
+        let jwk = self.jwks.get(&kid).await?;
 
         let mut validation = Validation::new(jsonwebtoken::Algorithm::RS256);
         validation.set_audience(&[&self.project_id]);
+        validation.set_issuer(&[format!(
+            "https://securetoken.google.com/{}",
+            self.project_id
+        )]);
+        validation.set_required_spec_claims(&["exp", "aud", "iss", "sub"]);
 
         let token = jsonwebtoken::decode::<Claims>(
             token,
@@ -75,6 +60,11 @@ impl UserAuth for Adapter {
             &validation,
         )
         .map_err(BadRequest.from_srcf())?;
+
+        let now = jsonwebtoken::get_current_timestamp();
+        if token.claims.sub.is_empty() || token.claims.iat > now || token.claims.auth_time > now {
+            return Err(Unauthorized.default());
+        }
 
         Ok(token.claims.sub.into())
     }
@@ -159,35 +149,9 @@ impl Delegate for RetryOnTransientError {
     }
 }
 
-async fn fetch_jwks() -> AppResult<HashMap<String, Jwk>> {
-    Ok(reqwest::get(
-        "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-    )
-    .await
-    .map_err(Internal.from_srcf())?
-    .json::<KeyResponse>()
-    .await
-    .map_err(Internal.from_srcf())?
-    .keys
-    .into_iter()
-    .map(|k| (k.kid.clone(), k))
-    .collect())
-}
-
-#[derive(Clone, Debug, Deserialize)]
-struct Jwk {
-    e: String,
-    kid: String,
-    n: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct KeyResponse {
-    keys: Vec<Jwk>,
-}
-
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Claims {
     sub: String,
+    iat: u64,
+    auth_time: u64,
 }

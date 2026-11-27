@@ -3,8 +3,9 @@
 ## Setup
 
 ```shell
-1. touch .env
-2. touch .envrc
+touch .env .envrc
+mise install
+mise exec -- lefthook install
 ```
 
 ## Build App
@@ -20,6 +21,13 @@ make run-local-db
 make run-local-api
 ```
 
+## API configuration
+
+- Set `CORS_ALLOWED_ORIGINS` to a comma-separated list of trusted browser origins. An empty list disables cross-origin access.
+- Use a Firebase ID token for the user API and a Cognito ID token for the admin API. The admin API requires `COGNITO_ADMIN_CLIENT_ID`. SAM imports it from the Cognito stack, so update that stack before updating an existing SAM deployment.
+- Playground, introspection, and the demo task mutations are available in local debug builds with `IS_LOCAL=true`. The `x-debug-user-id` header also requires a loopback connection and a local host name. An `Authorization` header takes precedence.
+- The GraphQL endpoints accept JSON POST requests up to 256 KiB. Outside local development, both schemas cap query depth at 12 and complexity at 200. Local debug builds allow depth 16 and complexity 500 for Playground introspection.
+
 ## Deploy App
 
 ```shell
@@ -33,7 +41,7 @@ make deploy
 2. aws cloudformation deploy --template-file cfn/network.yaml --stack-name network
 3. aws cloudformation deploy --template-file cfn/rds.yaml --stack-name rds
 4. aws cloudformation deploy --template-file cfn/bastion.yaml --stack-name bastion
-5. aws cloudformation deploy --template-file cfn/s3.yaml --stack-name s3 --parameter-overrides S3BucketNamePrefix=rust-app-bootstrap
+5. aws cloudformation deploy --template-file cfn/s3.yaml --stack-name s3 --parameter-overrides S3BucketNamePrefix=rust-aws-bootstrap
 6. aws cloudformation deploy --template-file cfn/sns.yaml --stack-name sns
 7. aws cloudformation deploy --template-file cfn/sqs.yaml --stack-name sqs
 8. aws cloudformation deploy --template-file cfn/cognito.yaml --stack-name cognito

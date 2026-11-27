@@ -1,3 +1,5 @@
+lefthook: mise exec -- lefthook
+
 pre-commit:
   jobs:
     - name: fmt
@@ -6,3 +8,7 @@ pre-commit:
       stage_fixed: true
     - name: build
       run: cargo build
+    - name: clippy
+      run: cargo clippy --workspace --all-targets --locked -- -D clippy::suspicious
+    - name: ast-grep
+      run: mise exec -- ast-grep scan --config sgconfig.yml

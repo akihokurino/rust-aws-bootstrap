@@ -95,3 +95,8 @@ Outputs:
     Value: !Ref AdminUserPool
     Export:
       Name: !Sub '${AWS::StackName}-CognitoAdminUserPoolId'
+  CognitoAdminClientId:
+    Description: 'Cognito Admin App Client Id'
+    Value: !Ref AdminUserPoolClient
+    Export:
+      Name: !Sub '${AWS::StackName}-CognitoAdminClientId'

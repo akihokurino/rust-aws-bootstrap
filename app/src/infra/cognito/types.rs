@@ -2,20 +2,6 @@ use derive_more::Deref;
 use serde::Deserialize;
 use serde_json::Value;
 
-#[derive(Clone, Debug, Deserialize)]
-pub struct Jwk {
-    pub e: String,
-    // alg: String, RS256
-    // kty: String, RSA
-    pub kid: String,
-    pub n: String,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct KeyResponse {
-    pub keys: Vec<Jwk>,
-}
-
 #[derive(Debug, Clone, Deserialize, Deref)]
 #[serde(rename_all = "camelCase")]
 pub struct Claims(serde_json::Map<String, Value>);
