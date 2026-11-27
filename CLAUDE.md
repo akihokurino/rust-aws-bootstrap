@@ -24,37 +24,36 @@ This is a Rust-based AWS serverless application template with the following arch
 ### Local Development
 ```bash
 # Build the entire workspace
-make build
+mise exec -- make build
 
 # Run API server locally (requires SSM parameter setup)
-make run-local-api
+mise exec -- make run-local-api
 
 # Run local PostgreSQL database
-make run-local-db
+mise exec -- make run-local-db
 
 # Run database migrations
-make run-migration
+mise exec -- make run-migration
 
 # Reset local database
-make reset-local-db
+mise exec -- make reset-local-db
 ```
 
 ### AWS Deployment
 ```bash
 # Deploy to AWS (builds and deploys via SAM)
-make deploy
+mise exec -- make deploy
 
 # Connect to RDS via bastion host (for database administration)
-make connect-rds
+mise exec -- make connect-rds
 ```
 
 ### Database Management
 ```bash
 # Install SeaORM CLI
-cargo install sea-orm-cli
 
 # Generate new migration
-sea-orm-cli migrate generate create_table_name
+mise exec -- sea-orm-cli migrate generate create_table_name
 
 # Run migrations
 cargo run -- refresh

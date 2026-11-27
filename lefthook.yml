@@ -4,11 +4,11 @@ pre-commit:
   jobs:
     - name: fmt
       glob: "*.rs"
-      run: cargo fmt --all
+      run: mise exec -- cargo fmt --all
       stage_fixed: true
     - name: build
-      run: cargo build
+      run: mise exec -- cargo build --workspace --locked
     - name: clippy
-      run: cargo clippy --workspace --all-targets --locked -- -D clippy::suspicious
+      run: mise exec -- cargo clippy --workspace --all-targets --locked -- -D clippy::suspicious
     - name: ast-grep
       run: mise exec -- ast-grep scan --config sgconfig.yml

@@ -20,7 +20,7 @@ CloudFront + Lambda@Edge による画像リサイズ・最適化機能。
 
 ```bash
 cd image-optimizer
-make deploy
+mise exec -- make deploy
 ```
 
 **注意**: Lambda@Edgeは `us-east-1` にデプロイされます。
@@ -28,7 +28,7 @@ make deploy
 ### 2. Lambda ARNの取得
 
 ```bash
-aws cloudformation describe-stacks \
+mise exec -- aws cloudformation describe-stacks \
   --stack-name image-optimizer \
   --region us-east-1 \
   --query 'Stacks[0].Outputs[?OutputKey==`FunctionArn`].OutputValue' \
@@ -38,7 +38,7 @@ aws cloudformation describe-stacks \
 ### 3. CloudFrontのデプロイ
 
 ```bash
-aws cloudformation deploy \
+mise exec -- aws cloudformation deploy \
   --template-file cfn/cloudfront.yaml \
   --stack-name cloudfront \
   --parameter-overrides \

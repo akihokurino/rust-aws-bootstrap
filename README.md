@@ -11,14 +11,14 @@ mise exec -- lefthook install
 ## Build App
 
 ```shell
-make build
+mise exec -- make build
 ```
 
 ## Run App
 
 ```shell
-make run-local-db
-make run-local-api
+mise exec -- make run-local-db
+mise exec -- make run-local-api
 ```
 
 ## API configuration
@@ -31,20 +31,20 @@ make run-local-api
 ## Deploy App
 
 ```shell
-make deploy
+mise exec -- make deploy
 ```
 
 ## Create AWS Resources
 
 ```shell
-1. make ssm-envs
-2. aws cloudformation deploy --template-file cfn/network.yaml --stack-name network
-3. aws cloudformation deploy --template-file cfn/rds.yaml --stack-name rds
-4. aws cloudformation deploy --template-file cfn/bastion.yaml --stack-name bastion
-5. aws cloudformation deploy --template-file cfn/s3.yaml --stack-name s3 --parameter-overrides S3BucketNamePrefix=rust-aws-bootstrap
-6. aws cloudformation deploy --template-file cfn/sns.yaml --stack-name sns
-7. aws cloudformation deploy --template-file cfn/sqs.yaml --stack-name sqs
-8. aws cloudformation deploy --template-file cfn/cognito.yaml --stack-name cognito
+1. mise exec -- make ssm-envs
+2. mise exec -- aws cloudformation deploy --template-file cfn/network.yaml --stack-name network
+3. mise exec -- aws cloudformation deploy --template-file cfn/rds.yaml --stack-name rds
+4. mise exec -- aws cloudformation deploy --template-file cfn/bastion.yaml --stack-name bastion
+5. mise exec -- aws cloudformation deploy --template-file cfn/s3.yaml --stack-name s3 --parameter-overrides S3BucketNamePrefix=rust-aws-bootstrap
+6. mise exec -- aws cloudformation deploy --template-file cfn/sns.yaml --stack-name sns
+7. mise exec -- aws cloudformation deploy --template-file cfn/sqs.yaml --stack-name sqs
+8. mise exec -- aws cloudformation deploy --template-file cfn/cognito.yaml --stack-name cognito
 ```
 
 ## SeaORM
@@ -52,8 +52,7 @@ make deploy
 ### Install tools
 
 ```shell
-cargo install sea-orm-cli
-sea-orm-cli migrate init
+mise exec -- sea-orm-cli migrate init
 ```
 
 ## Docker auth

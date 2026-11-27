@@ -62,11 +62,11 @@ run-local-api:
 
 .PHONY: run-local-db
 run-local-db:
-	docker compose up db
+	docker-compose up db
 
 .PHONY: reset-local-db
 reset-local-db:
-	docker compose down -v && docker compose up
+	docker-compose down -v && docker-compose up
 
 .PHONY: run-migration
 run-migration:
