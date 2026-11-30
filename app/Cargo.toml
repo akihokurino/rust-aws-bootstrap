@@ -34,7 +34,6 @@ bytes = "1.12"
 email_address = "0.2"
 http = "1.5"
 atty = "0.2"
-async-graphql = "7.2"
 jsonwebtoken = { version = "11.0", features = ["aws_lc_rs"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 cloudfront_sign = "0.4"

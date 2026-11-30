@@ -3,7 +3,7 @@ use async_graphql::{Object, OutputType};
 use std::fmt::Display;
 
 macro_rules! impl_enum_value {
-    ($name:ident, $domain_type:ty, $graphql_name:literal) => {
+    ($name:ident, $domain_type:ty, $enum_type:ty, $graphql_name:literal) => {
         #[derive(Debug, Clone)]
         pub struct $name {
             value: $domain_type,
@@ -18,10 +18,11 @@ macro_rules! impl_enum_value {
         #[Object(name = $graphql_name)]
         impl $name
         where
-            $domain_type: Clone + Display + OutputType + Send + Sync,
+            $domain_type: Clone + Display + Send + Sync,
+            $enum_type: From<$domain_type> + OutputType,
         {
-            async fn value(&self) -> $domain_type {
-                self.value.clone()
+            async fn value(&self) -> $enum_type {
+                self.value.clone().into()
             }
 
             async fn label(&self) -> String {
@@ -31,4 +32,11 @@ macro_rules! impl_enum_value {
     };
 }
 
-impl_enum_value!(Gender, domain::user::Gender, "GenderValue");
+#[derive(async_graphql::Enum, Copy, Clone, Eq, PartialEq)]
+#[graphql(remote = "domain::user::Gender")]
+pub enum Gender {
+    Male,
+    Female,
+}
+
+impl_enum_value!(GenderValue, domain::user::Gender, Gender, "GenderValue");

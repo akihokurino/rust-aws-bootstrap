@@ -1,4 +1,4 @@
-use async_graphql::async_trait::async_trait;
+use async_trait::async_trait;
 use aws_sdk_sesv2::Client;
 use aws_sdk_sesv2::error::SdkError;
 use aws_sdk_sesv2::operation::send_email::SendEmailError;

@@ -1,6 +1,6 @@
 use crate::graphql::GraphResult;
 use crate::graphql::service::types::order::Order;
-use crate::graphql::shared::types::enum_value::Gender;
+use crate::graphql::shared::types::enum_value::GenderValue;
 use crate::graphql::shared::types::{Date, DateTime};
 use app::domain;
 use async_graphql::{Context, ID, Object};
@@ -22,7 +22,7 @@ impl Me {
         self.0.birthdate.into()
     }
 
-    async fn gender(&self) -> Gender {
+    async fn gender(&self) -> GenderValue {
         self.0.gender.into()
     }
 

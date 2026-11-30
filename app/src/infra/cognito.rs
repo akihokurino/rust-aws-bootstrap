@@ -2,7 +2,7 @@ mod types;
 
 use std::sync::Arc;
 
-use async_graphql::async_trait::async_trait;
+use async_trait::async_trait;
 use aws_sdk_cognitoidentityprovider::error::SdkError;
 use aws_sdk_cognitoidentityprovider::operation::admin_get_user::AdminGetUserOutput;
 use aws_sdk_cognitoidentityprovider::types::AttributeType;

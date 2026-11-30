@@ -16,6 +16,14 @@ impl From<bool> for BoolPayload {
     }
 }
 
+#[derive(async_graphql::Enum, Copy, Clone, Eq, PartialEq)]
+#[graphql(remote = "types::image_size::ImageSize")]
+pub enum ImageSize {
+    Large,
+    Medium,
+    Small,
+}
+
 #[macro_export]
 macro_rules! define_list_payload {
     ($name:ident, $item_type:ty) => {

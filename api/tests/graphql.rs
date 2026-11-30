@@ -70,12 +70,13 @@ async fn public_health_and_separate_user_and_admin_authentication() {
 #[actix_web::test]
 async fn only_the_owner_can_presign_an_asset() {
     let (_, send) = client().await;
-    let query = "query($key: String!) { preSignDownload(key: $key) }";
+    let query =
+        "query($key: String!, $size: ImageSize) { preSignDownload(key: $key, size: $size) }";
     let owned = send(
         USER_API,
         ALICE,
         query,
-        json!({"key":"asset/alice/avatar.png"}),
+        json!({"key":"asset/alice/avatar.png", "size":"MEDIUM"}),
     )
     .await;
     assert_eq!(
@@ -153,13 +154,17 @@ async fn mutations_persist_and_a_late_failure_rolls_back_the_order() {
     let me = send(
         USER_API,
         ALICE,
-        "{ me { item { name orders { id } } } }",
+        "{ me { item { name gender { value label } orders { id } } } }",
         json!({}),
     )
     .await;
     assert_eq!(
         data(&me)["me"]["item"],
-        json!({"name":"Alicia", "orders":[{"id":order_id}]})
+        json!({
+            "name":"Alicia",
+            "gender":{"value":"FEMALE", "label":"女性"},
+            "orders":[{"id":order_id}],
+        })
     );
     assert_eq!(app::test_support::stored_detail_names(&app).await, ["Tea"]);
 

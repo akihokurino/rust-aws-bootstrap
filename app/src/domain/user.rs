@@ -56,7 +56,6 @@ impl_len_restricted_string_model!(Name, "ユーザー名", 1, 255);
     strum_macros::EnumString,
     strum_macros::Display,
     strum_macros::EnumIter,
-    async_graphql::Enum,
 )]
 pub enum Gender {
     #[strum(to_string = "男性", serialize = "Male")]
